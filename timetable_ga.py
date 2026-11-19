@@ -93,6 +93,7 @@ class GAConfig:
     hard_conflict_penalty: int = 100_000
     workload_weight: float = 2.0
     same_subject_same_day_weight: float = 1.5
+    min_generations: int = 0
 
 
 @dataclass
@@ -172,24 +173,31 @@ def _conflicts(assignments: Sequence[Assignment]) -> List[str]:
         by_slot[a.slot_id].append(a)
 
     for slot_id, rows in by_slot.items():
-        for i in range(len(rows)):
-            for j in range(i + 1, len(rows)):
-                a, b = rows[i], rows[j]
-                if a.class_id == b.class_id:
-                    conflicts.append(
-                        f"Class conflict: {a.class_id} has {a.lesson_id} and "
-                        f"{b.lesson_id} in slot {slot_id}"
-                    )
-                if a.teacher_id == b.teacher_id:
-                    conflicts.append(
-                        f"Teacher conflict: {a.teacher_id} has {a.lesson_id} and "
-                        f"{b.lesson_id} in slot {slot_id}"
-                    )
-                if a.room_id == b.room_id:
-                    conflicts.append(
-                        f"Room conflict: {a.room_id} is used by {a.lesson_id} and "
-                        f"{b.lesson_id} in slot {slot_id}"
-                    )
+        for attribute, conflict_type in (
+            ("class_id", "Class"),
+            ("teacher_id", "Teacher"),
+            ("room_id", "Room"),
+        ):
+            grouped = defaultdict(list)
+            for assignment in rows:
+                grouped[getattr(assignment, attribute)].append(assignment)
+
+            for resource_id, matching in grouped.items():
+                for i in range(len(matching)):
+                    for j in range(i + 1, len(matching)):
+                        first, second = matching[i], matching[j]
+                        if conflict_type == "Room":
+                            conflicts.append(
+                                f"Room conflict: {resource_id} is used by "
+                                f"{first.lesson_id} and {second.lesson_id} "
+                                f"in slot {slot_id}"
+                            )
+                        else:
+                            conflicts.append(
+                                f"{conflict_type} conflict: {resource_id} has "
+                                f"{first.lesson_id} and {second.lesson_id} "
+                                f"in slot {slot_id}"
+                            )
     return conflicts
 
 
@@ -237,6 +245,7 @@ def _evaluate(
 def run_genetic_algorithm(
     genes: Sequence[Gene],
     *,
+    initial_chromosome: Optional[Sequence[int]] = None,
     locked_assignments: Sequence[Assignment] = (),
     base_teacher_workload: Optional[Dict[str, int]] = None,
     config: Optional[GAConfig] = None,
@@ -259,29 +268,48 @@ def run_genetic_algorithm(
                         float("inf"), 0, False,
                         {"unassigned_lessons": empty})
 
+    if initial_chromosome is not None:
+        if len(initial_chromosome) != len(genes) or any(
+            candidate_index < 0
+            or candidate_index >= len(gene.candidates)
+            for gene, candidate_index in zip(genes, initial_chromosome)
+        ):
+            raise ValueError("Initial chromosome must select one valid candidate per gene.")
+
     rng = random.Random(config.random_seed)
     population_size = max(2, config.population_size)
-    population = [
+    population = [list(initial_chromosome)] if initial_chromosome is not None else []
+    population.extend([
         [rng.randrange(len(g.candidates)) for g in genes]
-        for _ in range(population_size)
-    ]
-
-    def score(chromosome):
-        return _evaluate(genes, chromosome, locked_assignments,
-                         base_teacher_workload, config)
+        for _ in range(population_size - len(population))
+    ])
 
     best_chromosome = None
     best_eval = None
     generations_run = 0
 
     for generation in range(config.generations + 1):
+        evaluation_cache = {}
+
+        def score(chromosome):
+            key = tuple(chromosome)
+            if key not in evaluation_cache:
+                evaluation_cache[key] = _evaluate(
+                    genes,
+                    chromosome,
+                    locked_assignments,
+                    base_teacher_workload,
+                    config,
+                )
+            return evaluation_cache[key]
+
         ranked = sorted(((score(ch), ch) for ch in population),
                         key=lambda item: item[0][0])
         if best_eval is None or ranked[0][0][0] < best_eval[0]:
             best_eval, best_chromosome = ranked[0][0], ranked[0][1][:]
         generations_run = generation
 
-        if not best_eval[1]:
+        if not best_eval[1] and generation >= config.min_generations:
             break
         if generation == config.generations:
             break

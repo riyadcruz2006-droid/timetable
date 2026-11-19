@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Create General Timetable</title>
 
-    <link rel="stylesheet" href="{% static 'style.css' %}">
+    <link rel="stylesheet" href="{% static 'style.css' %}?v=2">
     <link rel="stylesheet" href="{% static 'timetable.css' %}">
 </head>
 
@@ -49,6 +49,11 @@
                 {{ error }}
             </div>
         {% endif %}
+        {% if success %}
+            <div class="timetable-success">
+                {{ success }}
+            </div>
+        {% endif %}
 
         <!-- FORM -->
         <form method="POST"
@@ -82,7 +87,7 @@
 
                     <div class="form-group">
                         <label>Working Days</label>
-                        <select name="working_days" required>
+                        <select id="working_days" name="working_days" required>
                             <option value="">Select working days</option>
                             <option value="5">Monday - Friday</option>
                             <option value="6">Monday - Saturday</option>
@@ -92,11 +97,42 @@
                     <div class="form-group">
                         <label>Periods Per Day</label>
                         <input type="number" name="periods"
-                               min="1" max="12"
-                               placeholder="Example: 8" required>
+                               min="8" max="8"
+                               value="8" readonly required>
+                        <small>Four blocks of 2 periods each.</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="period_duration_minutes">
+                            Period Duration in Minutes (optional)
+                        </label>
+                        <input id="period_duration_minutes"
+                               type="number"
+                               name="period_duration_minutes"
+                               min="1"
+                               max="180"
+                               value="{{ period_duration_value }}"
+                               placeholder="Example: 45">
+                        <small>
+                            Applies the same duration to every period. Leave blank
+                            to calculate period times automatically.
+                        </small>
+                    </div>
+
+                    <div class="form-group" id="saturday-schedule-group" style="display: none;">
+                        <label for="saturday_end">Saturday Schedule End Time</label>
+                        <input id="saturday_end"
+                               type="time"
+                               name="saturday_end"
+                               value="{{ saturday_end_value|default:'12:30' }}">
+                        <small>
+                            Default is 12:30 PM. Saturday includes only periods
+                            that end at or before this time.
+                        </small>
                     </div>
 
                 </div>
+
             </section>
 
             <!-- BREAK TIMINGS -->
@@ -106,19 +142,22 @@
                     <span class="section-number">02</span>
                     <div>
                         <h2>Break Timings</h2>
-                        <p>Configure short breaks and lunch breaks.</p>
+                        <p>
+                            Set a morning break, lunch, and afternoon break around
+                            the four two-period blocks.
+                        </p>
                     </div>
                 </div>
 
                 <div class="timetable-grid">
 
                     <div class="form-group">
-                        <label>Short Break Start</label>
+                        <label>Morning Break Start</label>
                         <input type="time" name="short_break_start" required>
                     </div>
 
                     <div class="form-group">
-                        <label>Short Break End</label>
+                        <label>Morning Break End</label>
                         <input type="time" name="short_break_end" required>
                     </div>
 
@@ -130,6 +169,22 @@
                     <div class="form-group">
                         <label>Lunch Break End</label>
                         <input type="time" name="lunch_end" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Afternoon Break Start</label>
+                        <input type="time"
+                               name="afternoon_break_start"
+                               value="{{ afternoon_break_start_value }}"
+                               required>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Afternoon Break End</label>
+                        <input type="time"
+                               name="afternoon_break_end"
+                               value="{{ afternoon_break_end_value }}"
+                               required>
                     </div>
 
                 </div>
@@ -196,5 +251,20 @@
     </main>
 </div>
 
+<script>
+    const workingDays = document.getElementById('working_days');
+    const saturdayScheduleGroup = document.getElementById('saturday-schedule-group');
+    const saturdayEnd = document.getElementById('saturday_end');
+
+    function updateSaturdayScheduleVisibility() {
+        const includesSaturday = workingDays.value === '6';
+        saturdayScheduleGroup.style.display = includesSaturday ? 'flex' : 'none';
+        saturdayEnd.required = includesSaturday;
+        saturdayEnd.disabled = !includesSaturday;
+    }
+
+    workingDays.addEventListener('change', updateSaturdayScheduleVisibility);
+    updateSaturdayScheduleVisibility();
+</script>
 </body>
 </html>

@@ -15,97 +15,190 @@
 <div class="page-container">
 
     <header class="page-header">
-        <div>
+        <div class="page-title">
+            <span class="page-eyebrow">ACADEMIC PLANNING</span>
             <h1>General Timetable</h1>
-            <p>View the school timetable generated using the Genetic Algorithm.</p>
+            <p>Plan the school week at a glance and see who is teaching each period.</p>
         </div>
 
         <a href="{% url 'dashboard' %}" class="back-button">
-            ← Back to Dashboard
+            <span aria-hidden="true">←</span> Back to Dashboard
         </a>
     </header>
 
     <section class="selection-card">
-        <h2>Select Class and Section</h2>
+        <div class="section-heading">
+            <span class="section-icon" aria-hidden="true">01</span>
+            <div>
+                <h2>Choose a class</h2>
+                <p>Select a class and section to view its weekly schedule.</p>
+            </div>
+        </div>
 
-        <div class="selection-form">
+        <form method="get" action="{% url 'general_timetable' %}" class="selection-form">
 
             <div class="form-group">
-                <label for="class">Class</label>
-                <select id="class">
+                <label for="class_name">Class</label>
+                <select id="class_name" name="class_name" required>
                     <option value="">Select Class</option>
-                    {% for number in "12345678910" %}
-                        <option value="{{ number }}">Class {{ number }}</option>
+                    {% for class_option in class_options %}
+                        <option value="{{ class_option }}" {% if selected_class == class_option %}selected{% endif %}>
+                            {{ class_option }}
+                        </option>
                     {% endfor %}
                 </select>
             </div>
 
             <div class="form-group">
                 <label for="section">Section</label>
-                <select id="section">
+                <select id="section" name="section" required>
                     <option value="">Select Section</option>
-                    <option value="A">Section A</option>
-                    <option value="B">Section B</option>
-                    <option value="C">Section C</option>
+                    {% for section_option in section_options %}
+                        <option value="{{ section_option }}" {% if selected_section == section_option %}selected{% endif %}>
+                            Section {{ section_option }}
+                        </option>
+                    {% endfor %}
                 </select>
             </div>
 
-            <button type="button" id="viewTimetableBtn">
-                View Timetable
+            <button type="submit" id="viewTimetableBtn">
+                View timetable <span aria-hidden="true">→</span>
             </button>
 
-        </div>
+        </form>
     </section>
 
-    <section class="timetable-card">
+    <section class="timetable-card" aria-labelledby="timetable-title">
 
         <div class="timetable-heading">
-            <div>
-                <h2>Weekly Timetable</h2>
-                <p id="selectedClass">Select a class and section to continue.</p>
+            <div class="timetable-title">
+                <span class="section-icon" aria-hidden="true">02</span>
+                <div>
+                    <span class="card-eyebrow">YOUR SCHOOL WEEK</span>
+                    <h2 id="timetable-title">Weekly timetable</h2>
+                    {% if has_selection %}
+                        <p>{{ selected_class }} <span class="title-divider">/</span> Section {{ selected_section }}</p>
+                    {% else %}
+                        <p>Select a class and section to view its generated timetable.</p>
+                    {% endif %}
+                </div>
             </div>
 
-            <span class="status-label">GA Generated</span>
+            <div class="timetable-tools">
+                {% if timetable_rows %}
+                    <span class="status-label"><span class="status-dot"></span> Schedule ready</span>
+                    <button type="button" class="print-timetable-btn" onclick="window.print()">
+                        <span aria-hidden="true">⎙</span> Print
+                    </button>
+                {% endif %}
+            </div>
         </div>
 
         <div class="table-container">
 
-            <table>
+            <table class="timetable-table" aria-label="Weekly class timetable">
                 <thead>
                     <tr>
-                        <th>Day</th>
-                        <th>Period 1</th>
-                        <th>Period 2</th>
-                        <th>Short Break</th>
-                        <th>Period 3</th>
-                        <th>Period 4</th>
-                        <th>Lunch Break</th>
-                        <th>Period 5</th>
-                        <th>Period 6</th>
+                        <th scope="col">Day</th>
+                        {% for column in schedule_columns %}
+                            <th scope="col" class="{% if column.kind == 'break' %}break-header{% endif %}">
+                                {% if column.kind == 'break' %}
+                                    <span>{{ column.label }}</span>
+                                    <small>{{ column.start_time|time:"H:i" }}–{{ column.end_time|time:"H:i" }}</small>
+                                {% else %}
+                                    <span>Period {{ column.number }}</span>
+                                    {% if column.start_time and column.end_time %}
+                                        <small>
+                                            {{ column.start_time|time:"H:i" }}–{{ column.end_time|time:"H:i" }}
+                                        </small>
+                                    {% endif %}
+                                {% endif %}
+                            </th>
+                        {% endfor %}
                     </tr>
                 </thead>
 
-                <tbody id="timetableBody">
-                    <tr>
-                        <td colspan="9" class="empty-message">
-                            Please select a class and section to view the timetable.
-                        </td>
-                    </tr>
+                <tbody>
+                    {% if timetable_rows %}
+                        {% for row in timetable_rows %}
+                            <tr>
+                                <th scope="row" class="day-cell">
+                                    <span>{{ row.day }}</span>
+                                    {% if row.is_half_day %}
+                                        <small class="day-status">Half day</small>
+                                    {% endif %}
+                                </th>
+                                {% for cell in row.cells %}
+                                    {% if cell.kind == 'break' %}
+                                        {% if cell.applies %}
+                                            <td class="break-period-cell">
+                                                <div class="break-period-content">
+                                                    <strong>{{ cell.label }}</strong>
+                                                    <small>{{ cell.start_time|time:"H:i" }}–{{ cell.end_time|time:"H:i" }}</small>
+                                                </div>
+                                            </td>
+                                        {% else %}
+                                            <td class="break-period-cell break-not-applicable">
+                                                {% if cell.not_scheduled %}
+                                                    <span>No lunch break</span>
+                                                {% else %}
+                                                    <span aria-label="Not scheduled">—</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endif %}
+                                    {% else %}
+                                        <td class="lesson-cell">
+                                            {% if cell.is_half_day %}
+                                                <span class="empty-slot">Half Day</span>
+                                            {% elif cell.lesson %}
+                                                <div class="lesson-content">
+                                                    <strong class="subject-name">{{ cell.lesson.subject }}</strong>
+                                                    {% if cell.show_time %}
+                                                        <small class="lesson-time">
+                                                            {{ cell.start_time|time:"H:i" }}–{{ cell.end_time|time:"H:i" }}
+                                                        </small>
+                                                    {% endif %}
+                                                    <small class="teacher-name">
+                                                        {{ cell.lesson.teacher.full_name|default:"Teacher not assigned" }}
+                                                    </small>
+                                                </div>
+                                            {% else %}
+                                                <span class="empty-slot">—</span>
+                                            {% endif %}
+                                        </td>
+                                    {% endif %}
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    {% elif has_selection %}
+                        <tr>
+                            <td colspan="{{ column_count }}" class="empty-message">
+                                No generated timetable was found for this class and section.
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="{{ column_count }}" class="empty-message">
+                                {% if class_options %}
+                                    Select a class and section to view its timetable.
+                                {% else %}
+                                    No timetable has been generated yet.
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endif %}
                 </tbody>
             </table>
 
         </div>
 
         <p class="note">
-            Note: The actual timetable will be displayed here after integration
-            with the Genetic Algorithm backend.
+            Period times and breaks are based on the saved school schedule.
         </p>
 
     </section>
 
 </div>
-
-<script src="{% static 'general_timetable.js' %}"></script>
 
 </body>
 </html>
