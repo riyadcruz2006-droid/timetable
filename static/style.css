@@ -273,6 +273,7 @@
 }
 
 .timetable-form .form-actions button {
+    margin-top: 0;
     background: #3368a0;
     color: #ffffff;
     border: none;
@@ -554,6 +555,61 @@
 
     .login-right {
         padding: 40px 25px;
+    }
+}
+
+/* ADMIN REGISTRATION PAGES */
+
+.register-body .login-right {
+    background: #f8fafc;
+}
+
+.register-card {
+    max-width: 460px;
+    padding: 36px;
+    background: #ffffff;
+    border: 1px solid #e6edf5;
+    border-radius: 12px;
+    box-shadow: 0 12px 35px rgba(36, 59, 83, 0.10);
+}
+
+.register-card .login-heading {
+    margin-bottom: 24px;
+}
+
+.register-card .login-heading h2 {
+    font-size: 27px;
+}
+
+.register-card .login-form-group {
+    margin-bottom: 16px;
+}
+
+.register-card .login-form-group input {
+    height: 46px;
+}
+
+.register-card .registration-links {
+    margin-top: 20px;
+}
+
+.register-card .registration-links p {
+    margin-bottom: 8px;
+}
+
+.register-card .registration-links a {
+    display: inline-block;
+    margin: 0;
+}
+
+@media (max-width: 800px) {
+    .register-body .login-left {
+        min-height: 250px;
+    }
+
+    .register-card {
+        max-width: 520px;
+        padding: 28px 22px;
     }
 }
 

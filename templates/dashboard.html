@@ -86,6 +86,10 @@
                         <strong>{{ full_name|default:username }}</strong>
                         <span>{{ role }}</span>
                     </div>
+
+                    <a href="{% url 'logout' %}" class="topbar-logout" title="Logout">
+                        ↪ <span>Logout</span>
+                    </a>
                 </div>
 
             </header>
@@ -179,13 +183,6 @@
                         <h3>Records</h3>
                         <p>View teacher substitution history, including absent teachers, substitutes and periods.</p>
                         <span>Open module →</span>
-                    </a>
-
-                    <a href="#" class="management-card">
-                        <div class="management-icon grey">⚙</div>
-                        <h3>School Settings</h3>
-                        <p>Configure school information and scheduling preferences.</p>
-                        <span>Coming soon</span>
                     </a>
 
                 </div>

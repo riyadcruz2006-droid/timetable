@@ -8,18 +8,19 @@
     {% load static %}
     <link rel="stylesheet" href="{% static 'style.css' %}">
 </head>
-<body>
+<body class="login-body register-body">
 
     <div class="login-container">
 
         <div class="login-left">
-            <div class="brand">
+            <div class="login-brand">
                 <div class="brand-icon">T</div>
                 <span>Timetable Management</span>
             </div>
 
-            <div class="welcome-text">
-                <h1>Welcome, Principal!</h1>
+            <div class="login-welcome">
+                <span class="welcome-label">PRINCIPAL ADMINISTRATION</span>
+                <h1>Create Principal Account</h1>
                 <p>
                     Create your administrator account to manage
                     school timetables, teachers and academic schedules.
@@ -32,48 +33,58 @@
         </div>
 
         <div class="login-right">
-            <div class="login-form">
+            <div class="login-card register-card">
 
-                <h2>Create Account</h2>
-                <p class="subtitle">Principal Registration</p>
+                <div class="login-heading">
+                    <h2>Principal Registration</h2>
+                    <p>Create a secure administrator account.</p>
+                </div>
+
+                {% if error %}
+                    <div class="login-error">{{ error }}</div>
+                {% endif %}
 
                 <form method="POST">
                     {% csrf_token %}
 
-                    <label for="full_name">Full Name</label>
-                    <input type="text" id="full_name" name="full_name"
-                           placeholder="Enter your full name" required>
+                    <div class="login-form-group">
+                        <label for="full_name">Full Name</label>
+                        <input type="text" id="full_name" name="full_name"
+                               placeholder="Enter your full name" required>
+                    </div>
 
-                    <label for="username">Username</label>
-                    <input type="text" id="username" name="username"
-                           placeholder="Create a username" required>
+                    <div class="login-form-group">
+                        <label for="username">Username</label>
+                        <input type="text" id="username" name="username"
+                               placeholder="Create a username" required>
+                    </div>
 
-                    <label for="email">Email Address</label>
-                    <input type="email" id="email" name="email"
-                           placeholder="Enter your email" required>
+                    <div class="login-form-group">
+                        <label for="email">Email Address</label>
+                        <input type="email" id="email" name="email"
+                               placeholder="Enter your email" required>
+                    </div>
 
-                    <label for="password">Password</label>
-                    <input type="password" id="password" name="password"
-                           placeholder="Create a password" required>
+                    <div class="login-form-group">
+                        <label for="password">Password</label>
+                        <input type="password" id="password" name="password"
+                               placeholder="Create a password" required>
+                    </div>
 
-                    <label for="confirm_password">Confirm Password</label>
-                    <input type="password" id="confirm_password"
-                           name="confirm_password"
-                           placeholder="Confirm your password" required>
+                    <div class="login-form-group">
+                        <label for="confirm_password">Confirm Password</label>
+                        <input type="password" id="confirm_password"
+                               name="confirm_password"
+                               placeholder="Confirm your password" required>
+                    </div>
 
-                    {% if error %}
-                        <p style="color:red; font-size:13px; margin-bottom:15px;">
-                            {{ error }}
-                        </p>
-                    {% endif %}
-
-                    <button type="submit">Register as Principal</button>
+                    <button type="submit" class="login-button">Register as Principal</button>
                 </form>
 
-                <p class="login-note">
-                    Already registered?
+                <div class="registration-links">
+                    <p>Already have an account?</p>
                     <a href="{% url 'login' %}">Sign In</a>
-                </p>
+                </div>
 
             </div>
         </div>

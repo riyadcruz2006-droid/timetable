@@ -35,6 +35,12 @@
 
 
         <main class="update-content">
+            {% if success %}
+                <div class="update-message success">{{ success }}</div>
+            {% endif %}
+            {% if error %}
+                <div class="update-message error">{{ error }}</div>
+            {% endif %}
 
             <!-- PAGE HEADING -->
             <div class="update-heading">
@@ -67,25 +73,22 @@
                 </div>
 
 
-                <div class="selection-grid">
+                <form method="get" class="selection-grid">
 
                     <div class="form-group">
-                        <label for="class">Class</label>
+                        <label for="class_name">Class</label>
 
-                        <select id="class" name="class">
+                        <select id="class_name" name="class_name">
                             <option value="">Select Class</option>
-                            {% for number in "12345678910" %}
+                            {% for number in "123456789" %}
+                                <option value="Class {{ number }}"
+                                    {% if class_name == "Class "|add:number %}selected{% endif %}>
+                                    Class {{ number }}
+                                </option>
                             {% endfor %}
-                            <option>Class 1</option>
-                            <option>Class 2</option>
-                            <option>Class 3</option>
-                            <option>Class 4</option>
-                            <option>Class 5</option>
-                            <option>Class 6</option>
-                            <option>Class 7</option>
-                            <option>Class 8</option>
-                            <option>Class 9</option>
-                            <option>Class 10</option>
+                            <option value="Class 10" {% if class_name == "Class 10" %}selected{% endif %}>
+                                Class 10
+                            </option>
                         </select>
                     </div>
 
@@ -95,27 +98,67 @@
 
                         <select id="section" name="section">
                             <option value="">Select Section</option>
-                            <option>Section A</option>
-                            <option>Section B</option>
-                            <option>Section C</option>
+                            <option value="A" {% if section == "A" %}selected{% endif %}>Section A</option>
+                            <option value="B" {% if section == "B" %}selected{% endif %}>Section B</option>
+                            <option value="C" {% if section == "C" %}selected{% endif %}>Section C</option>
                         </select>
                     </div>
 
-
                     <div class="form-group">
-                        <label for="date">Date</label>
-
-                        <input type="date" id="date" name="date">
+                        <label for="day">Day</label>
+                        <select id="day" name="day">
+                            {% for day_option in days %}
+                                <option value="{{ day_option }}" {% if day == day_option %}selected{% endif %}>
+                                    {{ day_option }}
+                                </option>
+                            {% endfor %}
+                        </select>
                     </div>
 
-                </div>
+                    <div class="form-group">
+                        <label for="schedule-date">Specific date (optional)</label>
+                        <input id="schedule-date" type="date" name="date" value="{{ date }}">
+                    </div>
 
-
-                <button type="button" class="view-timetable-btn">
-                    View Timetable
-                </button>
+                    <button type="submit" class="view-timetable-btn">View Timetable</button>
+                </form>
 
             </section>
+
+            {% if class_name and section and is_saturday_date %}
+                <section class="update-card saturday-override-card">
+                    <div class="card-heading">
+                        <h2>Saturday Schedule</h2>
+                        <p>
+                            {% if saturday_full_day_enabled %}
+                                This date is configured as a full day.
+                            {% else %}
+                                Saturdays are half days by default, ending at
+                                {{ saturday_cutoff|time:"H:i" }}.
+                            {% endif %}
+                        </p>
+                    </div>
+                    <form id="saturday-toggle-form"
+                          method="post"
+                          action="{% url 'toggle_saturday_full_day' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="class_name" value="{{ class_name }}">
+                        <input type="hidden" name="section" value="{{ section }}">
+                        <input type="hidden" name="date" value="{{ date }}">
+                        <input type="hidden"
+                               name="is_full_day"
+                               value="{% if saturday_full_day_enabled %}false{% else %}true{% endif %}">
+                        <button type="submit" class="view-timetable-btn">
+                            {% if saturday_full_day_enabled %}
+                                Convert Saturday to Half Day
+                            {% else %}
+                                Convert Saturday to Full Day
+                            {% endif %}
+                        </button>
+                        <p id="saturday-toggle-error" class="update-message error" hidden></p>
+                    </form>
+                </section>
+            {% endif %}
 
 
 
@@ -130,17 +173,49 @@
                     </p>
                 </div>
 
+                {% if class_name and section %}
+                    <div class="timetable-actions">
+                        <button type="button" class="print-btn" onclick="window.print()">
+                            🖨 Print Timetable
+                        </button>
+                        <a class="export-btn"
+                           href="{% url 'export_timetable' %}?class_name={{ class_name|urlencode }}&section={{ section|urlencode }}&day={{ day|urlencode }}">
+                            ⬇ Export CSV
+                        </a>
+                    </div>
+                {% endif %}
+
 
                 <div class="timetable-placeholder">
-
-                    <div class="placeholder-icon">📋</div>
-
-                    <h3>No Timetable Selected</h3>
-
-                    <p>
-                        Select a class, section and date
-                        to view the timetable.
-                    </p>
+                    {% if class_name and section %}
+                        {% if periods %}
+                            <table class="period-table">
+                                <thead>
+                                    <tr><th>Period</th><th>Subject</th><th>Teacher</th><th>Time</th></tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in periods %}
+                                        <tr>
+                                            <td>{{ item.period }}</td>
+                                            <td>{{ item.subject }}</td>
+                                            <td>{{ item.teacher|default:"Not assigned" }}</td>
+                                            <td>
+                                                {% if item.start_time %}{{ item.start_time|time:"H:i" }} - {{ item.end_time|time:"H:i" }}{% else %}Not set{% endif %}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        {% else %}
+                            <div class="placeholder-icon">📋</div>
+                            <h3>No periods saved</h3>
+                            <p>Use the modification actions below to add periods.</p>
+                        {% endif %}
+                    {% else %}
+                        <div class="placeholder-icon">📋</div>
+                        <h3>No Timetable Selected</h3>
+                        <p>Select a class, section and day to view or modify periods.</p>
+                    {% endif %}
 
                 </div>
 
@@ -171,6 +246,23 @@
                                 Change the assigned subject or teacher
                                 for a particular period.
                             </p>
+                            <form method="post" class="modification-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="modify_period">
+                                <input type="hidden" name="class_name" value="{{ class_name }}">
+                                <input type="hidden" name="section" value="{{ section }}">
+                                <input type="hidden" name="day" value="{{ day }}">
+                                <input type="hidden" name="date" value="{{ date }}">
+                                <input type="number" name="period" min="1" max="12" placeholder="Period" required>
+                                <input type="text" name="subject" placeholder="Subject" required>
+                                <select name="teacher">
+                                    <option value="">Select teacher</option>
+                                    {% for teacher in teachers %}
+                                        <option value="{{ teacher.pk }}">{{ teacher.full_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit">Save Period</button>
+                            </form>
                         </div>
                     </div>
 
@@ -182,8 +274,34 @@
                             <h3>Teacher Substitution</h3>
                             <p>
                                 Assign an available substitute teacher
-                                when a teacher is absent.
+                                when a teacher is absent. Choose whether to email
+                                the substitute about the assignment.
                             </p>
+                            <form method="post" class="modification-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="substitute">
+                                <input type="hidden" name="class_name" value="{{ class_name }}">
+                                <input type="hidden" name="section" value="{{ section }}">
+                                <input type="hidden" name="day" value="{{ day }}">
+                                <input type="number" name="period" min="1" max="12" placeholder="Period" required>
+                                <input type="date" name="date" value="{{ date }}" required>
+                                <input type="text" name="subject" placeholder="Subject">
+                                <select name="absent_teacher" required>
+                                    <option value="">Absent teacher</option>
+                                    {% for teacher in teachers %}
+                                        <option value="{{ teacher.pk }}">{{ teacher.full_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <select name="substitute_teacher" required>
+                                    <option value="">Substitute teacher</option>
+                                    {% for teacher in teachers %}
+                                        <option value="{{ teacher.pk }}">{{ teacher.full_name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit">
+                                    Assign and Send Email
+                                </button>
+                            </form>
                         </div>
                     </div>
 
@@ -197,6 +315,18 @@
                                 Modify period timings and other
                                 timetable arrangements.
                             </p>
+                            <form method="post" class="modification-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="adjust_schedule">
+                                <input type="hidden" name="class_name" value="{{ class_name }}">
+                                <input type="hidden" name="section" value="{{ section }}">
+                                <input type="hidden" name="day" value="{{ day }}">
+                                <input type="hidden" name="date" value="{{ date }}">
+                                <input type="number" name="period" min="1" max="12" placeholder="Period" required>
+                                <input type="time" name="start_time" required>
+                                <input type="time" name="end_time" required>
+                                <button type="submit">Adjust Timing</button>
+                            </form>
                         </div>
                     </div>
 
@@ -213,6 +343,35 @@
         </main>
 
     </div>
-
+{% if class_name and section and is_saturday_date %}
+<script>
+    const saturdayToggleForm = document.getElementById('saturday-toggle-form');
+    saturdayToggleForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const errorMessage = document.getElementById('saturday-toggle-error');
+        try {
+            const response = await fetch(saturdayToggleForm.action, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': saturdayToggleForm.querySelector(
+                        '[name="csrfmiddlewaretoken"]'
+                    ).value,
+                },
+                body: new URLSearchParams(new FormData(saturdayToggleForm)),
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                errorMessage.textContent = result.error || 'Unable to update the Saturday schedule.';
+                errorMessage.hidden = false;
+                return;
+            }
+            window.location.reload();
+        } catch (error) {
+            errorMessage.textContent = 'Unable to reach the server. Please try again.';
+            errorMessage.hidden = false;
+        }
+    });
+</script>
+{% endif %}
 </body>
 </html>

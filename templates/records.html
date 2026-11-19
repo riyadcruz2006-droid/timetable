@@ -64,7 +64,7 @@
 
                     <div>
                         <p>Total Substitutions</p>
-                        <h2>--</h2>
+                        <h2>{{ total_substitutions }}</h2>
                     </div>
                 </div>
 
@@ -74,7 +74,7 @@
 
                     <div>
                         <p>Today's Substitutions</p>
-                        <h2>--</h2>
+                        <h2>{{ today_substitutions }}</h2>
                     </div>
                 </div>
 
@@ -174,24 +174,28 @@
 
 
                         <tbody>
-
-                            <!-- Records will be loaded from the backend -->
-
-                            <tr>
-                                <td colspan="10" class="empty-records">
-
-                                    <div class="empty-icon">📂</div>
-
-                                    <h3>No Substitution Records Yet</h3>
-
-                                    <p>
-                                        Teacher substitution records
-                                        will appear here once substitutions
-                                        are made.
-                                    </p>
-
-                                </td>
-                            </tr>
+                            {% for record in substitutions %}
+                                <tr>
+                                    <td>{{ record.date }}</td>
+                                    <td>{{ record.absent_teacher.full_name }}</td>
+                                    <td>{{ record.substitute_teacher.full_name }}</td>
+                                    <td>{{ record.class_name }}</td>
+                                    <td>{{ record.section }}</td>
+                                    <td>{{ record.subject|default:"-" }}</td>
+                                    <td>{{ record.period }}</td>
+                                    <td>-</td>
+                                    <td>-</td>
+                                    <td>Assigned</td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="10" class="empty-records">
+                                        <div class="empty-icon">📂</div>
+                                        <h3>No Substitution Records Yet</h3>
+                                        <p>Teacher substitutions will appear here after they are assigned.</p>
+                                    </td>
+                                </tr>
+                            {% endfor %}
 
                         </tbody>
 
