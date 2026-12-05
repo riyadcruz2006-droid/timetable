@@ -507,6 +507,8 @@ def teacher_management(request):
         email = request.POST.get("email", "").strip()
         phone = request.POST.get("phone", "").strip()
         subjects = request.POST.get("subjects", "").strip()
+        class_name = request.POST.get("class_name", "").strip()
+        section = request.POST.get("section", "").strip()
 
         if not all([full_name, email, phone, subjects]):
             error = "Please fill in all required fields."
@@ -521,6 +523,8 @@ def teacher_management(request):
                 email=email,
                 phone=phone,
                 subjects=subjects,
+                class_name=class_name,
+                section=section,
             )
             return redirect('teacher_management')
 
@@ -543,6 +547,8 @@ def edit_teacher(request, teacher_pk):
         email = request.POST.get("email", "").strip()
         phone = request.POST.get("phone", "").strip()
         subjects = request.POST.get("subjects", "").strip()
+        class_name = request.POST.get("class_name", "").strip()
+        section = request.POST.get("section", "").strip()
 
         if not all([full_name, email, phone, subjects]):
             error = "Please fill in all required fields."
@@ -558,6 +564,8 @@ def edit_teacher(request, teacher_pk):
             teacher.email = email
             teacher.phone = phone
             teacher.subjects = subjects
+            teacher.class_name = class_name
+            teacher.section = section
             teacher.save()
             return redirect('teacher_management')
 
@@ -793,9 +801,14 @@ def create_timetable(request):
                                 teacher_id=str(teacher.pk),
                                 name=teacher.full_name,
                                 subjects=frozenset(
-                                    subject.strip()
-                                    for subject in teacher.subjects.split(',')
-                                    if subject.strip()
+                                    (
+                                        [subject.strip()
+                                         for subject in teacher.subjects.split(',')
+                                         if subject.strip()]
+                                        + (["Class Teacher"]
+                                           if teacher.class_name and teacher.section
+                                           else [])
+                                    )
                                 ),
                             )
                             for teacher in teachers
@@ -829,10 +842,28 @@ def create_timetable(request):
                                         1,
                                         periods_by_day[day] + 1,
                                     ):
-                                        subject = subject_names[
-                                            subject_index % len(subject_names)
-                                        ]
-                                        subject_index += 1
+                                        class_teacher = next(
+                                            (
+                                                teacher for teacher in teachers
+                                                if teacher.class_name.strip().lower()
+                                                in (
+                                                    f"class {class_number}".lower(),
+                                                    str(class_number).lower(),
+                                                )
+                                                and teacher.section.strip().lower()
+                                                == section_name.strip().lower()
+                                            ),
+                                            None,
+                                        )
+                                        if period_number == 1 and class_teacher is not None:
+                                            subject = "Class Teacher"
+                                            allowed_teacher_ids = [str(class_teacher.pk)]
+                                        else:
+                                            subject = subject_names[
+                                                subject_index % len(subject_names)
+                                            ]
+                                            subject_index += 1
+                                            allowed_teacher_ids = None
                                         genes.append(make_candidate_assignments(
                                             lesson_id=(
                                                 f"{class_number}-{section_name}-"
@@ -843,6 +874,7 @@ def create_timetable(request):
                                             slots=[slots_by_id[f"{day}-{period_number}"]],
                                             teachers=ga_teachers,
                                             rooms=[classroom],
+                                            allowed_teacher_ids=allowed_teacher_ids,
                                         ))
 
                         subjects_without_teachers = sorted({
@@ -1613,6 +1645,44 @@ def records(request):
     )
     return render(request, 'records.html', {
         'substitutions': substitutions,
+        'teachers': Teacher.objects.order_by('full_name'),
         'total_substitutions': substitutions.count(),
         'today_substitutions': substitutions.filter(date=date_type.today()).count(),
     })
+
+
+@login_required
+def export_records(request):
+    if request.user.role not in ['PRINCIPAL', 'VICE_PRINCIPAL']:
+        return redirect('dashboard')
+
+    substitutions = TeacherSubstitution.objects.select_related(
+        'absent_teacher',
+        'substitute_teacher',
+    ).order_by('-date', 'period')
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = (
+        'attachment; filename="substitution_records.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow([
+        'Date',
+        'Absent Teacher',
+        'Substitute Teacher',
+        'Class',
+        'Section',
+        'Subject',
+        'Period',
+    ])
+    for substitution in substitutions:
+        writer.writerow([
+            substitution.date,
+            substitution.absent_teacher.full_name,
+            substitution.substitute_teacher.full_name,
+            substitution.class_name,
+            substitution.section,
+            substitution.subject or '-',
+            substitution.period,
+        ])
+    return response

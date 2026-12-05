@@ -8,6 +8,7 @@
     <title>General Timetable | Acad Sync</title>
 
     <link rel="stylesheet" href="{% static 'general_timetable.css' %}">
+    <link rel="stylesheet" href="{% static 'navigation.css' %}">
 </head>
 
 <body>
@@ -21,7 +22,7 @@
             <p>Plan the school week at a glance and see who is teaching each period.</p>
         </div>
 
-        <a href="{% url 'dashboard' %}" class="back-button">
+        <a href="{% url 'dashboard' %}" class="dashboard-back-link">
             <span aria-hidden="true">←</span> Back to Dashboard
         </a>
     </header>

@@ -31,7 +31,9 @@ class TeacherAdmin(admin.ModelAdmin):
         'email',
         'phone',
         'department',
-        'subjects'
+        'subjects',
+        'class_name',
+        'section',
     )
     search_fields = ('teacher_id', 'full_name', 'department')
 

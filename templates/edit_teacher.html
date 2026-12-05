@@ -9,6 +9,7 @@
 
     <link rel="stylesheet" href="{% static 'style.css' %}">
     <link rel="stylesheet" href="{% static 'teacher.css' %}">
+    <link rel="stylesheet" href="{% static 'navigation.css' %}">
 </head>
 
 <body class="teacher-page">
@@ -23,6 +24,9 @@
 
         <a href="{% url 'teacher_management' %}" class="logout-btn">
             ← Back to Teachers
+        </a>
+        <a href="{% url 'dashboard' %}" class="dashboard-back-link">
+            &#8592; Back to Dashboard
         </a>
     </header>
 
@@ -98,6 +102,26 @@
                             name="subjects"
                             value="{{ teacher.subjects }}"
                             required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="class_name">Class Teacher For (Optional)</label>
+                        <input
+                            type="text"
+                            id="class_name"
+                            name="class_name"
+                            value="{{ teacher.class_name }}"
+                            placeholder="Example: Class 1">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="section">Section (Optional)</label>
+                        <input
+                            type="text"
+                            id="section"
+                            name="section"
+                            value="{{ teacher.section }}"
+                            placeholder="Example: A">
                     </div>
 
                 </div>

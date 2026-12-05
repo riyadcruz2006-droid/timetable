@@ -222,6 +222,19 @@
     margin: 0;
 }
 
+.records-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.records-actions .dashboard-back-link {
+    min-height: 40px;
+    padding: 0 16px;
+    border-radius: 0;
+    font-size: 14px;
+}
+
 
 /* =====================================
    SEARCH AND FILTERS
@@ -418,4 +431,55 @@
         grid-template-columns: 1fr;
     }
 
+    .records-card-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 16px;
+    }
+}
+
+@media print {
+    .records-header,
+    .records-actions,
+    .records-filters,
+    .records-footer,
+    .page-footer,
+    .summary-grid {
+        display: none !important;
+    }
+
+    .records-page {
+        background: #ffffff;
+    }
+
+    .records-content {
+        width: 100%;
+        margin: 0;
+    }
+
+    .records-card {
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .records-table-wrapper {
+        overflow: visible;
+        border: 0;
+    }
+
+    .records-table {
+        min-width: 0;
+    }
+
+    .records-table th,
+    .records-table td {
+        padding: 7px;
+        border: 1px solid #9ca3af;
+        white-space: normal;
+    }
+
+    .records-table tbody tr {
+        break-inside: avoid;
+    }
 }

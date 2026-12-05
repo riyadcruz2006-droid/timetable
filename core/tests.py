@@ -1,4 +1,5 @@
 from unittest.mock import patch
+from datetime import date
 
 from django.core import mail
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -184,6 +185,46 @@ class TimetableGenerationTests(TestCase):
             department='Science',
             subjects='Science',
         )
+
+    def test_records_page_has_print_and_csv_actions(self):
+        response = self.client.get(reverse('records'))
+
+        self.assertContains(response, 'window.print()')
+        self.assertContains(response, 'Export CSV')
+        self.assertContains(response, reverse('export_records'))
+
+    def test_records_teacher_dropdown_includes_all_registered_teachers(self):
+        response = self.client.get(reverse('records'))
+
+        self.assertContains(response, 'id="filter-teacher"')
+        self.assertContains(response, 'Search Teacher')
+        for teacher in Teacher.objects.all():
+            self.assertContains(
+                response,
+                f'value="{teacher.pk}">{teacher.full_name}</option>',
+            )
+
+    def test_records_csv_exports_substitution_rows(self):
+        absent_teacher = Teacher.objects.get(email='math@example.com')
+        substitute_teacher = Teacher.objects.get(email='math2@example.com')
+        TeacherSubstitution.objects.create(
+            date=date(2026, 12, 5),
+            class_name='Class 1',
+            section='A',
+            period=2,
+            absent_teacher=absent_teacher,
+            substitute_teacher=substitute_teacher,
+            subject='Mathematics',
+        )
+
+        response = self.client.get(reverse('export_records'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'text/csv; charset=utf-8')
+        self.assertIn('filename="substitution_records.csv"', response['Content-Disposition'])
+        csv_content = response.content.decode('utf-8')
+        self.assertIn('Absent Teacher,Substitute Teacher', csv_content)
+        self.assertIn('Math Teacher,Second Math Teacher,Class 1,A,Mathematics,2', csv_content)
 
     def test_generates_parallel_classes_in_separate_sections(self):
         response = self.client.post(reverse('create_timetable'), {

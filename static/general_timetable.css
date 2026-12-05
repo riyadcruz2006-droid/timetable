@@ -620,7 +620,7 @@ body {
         margin: 0;
     }
 
-    .page-header .back-button,
+    .page-header .dashboard-back-link,
     .selection-card,
     .timetable-tools,
     .note {

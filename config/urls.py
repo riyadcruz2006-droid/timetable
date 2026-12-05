@@ -49,6 +49,7 @@ urlpatterns = [
         views.export_timetable,
         name='export_timetable',
     ),
+    path('records/export-csv/', views.export_records, name='export_records'),
     path('records/', views.records, name='records'),
     path('logout/', views.logout_view, name='logout'),
 ]

@@ -9,7 +9,8 @@
     <title>Substitution Records</title>
 
     <link rel="stylesheet" href="{% static 'style.css' %}">
-    <link rel="stylesheet" href="{% static 'records.css' %}">
+    <link rel="stylesheet" href="{% static 'records.css' %}?v=2">
+    <link rel="stylesheet" href="{% static 'navigation.css' %}">
 </head>
 
 <body class="records-page">
@@ -28,7 +29,7 @@
                 </div>
             </div>
 
-            <a href="{% url 'dashboard' %}" class="back-dashboard">
+            <a href="{% url 'dashboard' %}" class="dashboard-back-link">
                 &#8592; Back to Dashboard
             </a>
 
@@ -95,6 +96,17 @@
                         </p>
                     </div>
 
+                    <div class="records-actions">
+                        <button type="button" class="dashboard-back-link"
+                                onclick="window.print()">
+                            Print Records
+                        </button>
+                        <a href="{% url 'export_records' %}"
+                           class="dashboard-back-link">
+                            Export CSV
+                        </a>
+                    </div>
+
                 </div>
 
 
@@ -102,13 +114,13 @@
                 <div class="records-filters">
 
                     <div class="filter-group search-group">
-                        <label for="search">Search Teacher</label>
-
-                        <input
-                            type="text"
-                            id="search"
-                            placeholder="Search by teacher name..."
-                        >
+                        <label for="filter-teacher">Search Teacher</label>
+                        <select id="filter-teacher">
+                            <option value="">All Teachers</option>
+                            {% for teacher in teachers %}
+                                <option value="{{ teacher.pk }}">{{ teacher.full_name }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
 
 
@@ -175,7 +187,8 @@
 
                         <tbody>
                             {% for record in substitutions %}
-                                <tr>
+                                <tr data-absent-teacher="{{ record.absent_teacher_id }}"
+                                    data-substitute-teacher="{{ record.substitute_teacher_id }}">
                                     <td>{{ record.date }}</td>
                                     <td>{{ record.absent_teacher.full_name }}</td>
                                     <td>{{ record.substitute_teacher.full_name }}</td>
@@ -196,6 +209,11 @@
                                     </td>
                                 </tr>
                             {% endfor %}
+                            <tr id="no-matching-records" hidden>
+                                <td colspan="10" class="empty-records">
+                                    No substitution records match the selected teacher.
+                                </td>
+                            </tr>
 
                         </tbody>
 
@@ -220,5 +238,6 @@
 
     </div>
 
+    <script src="{% static 'records_filter.js' %}?v=3"></script>
 </body>
 </html>

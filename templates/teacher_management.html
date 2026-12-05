@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{% static 'style.css' %}">
     <link rel="stylesheet" href="{% static 'dashboard.css' %}">
     <link rel="stylesheet" href="{% static 'teacher.css' %}">
+    <link rel="stylesheet" href="{% static 'navigation.css' %}">
 </head>
 
 <body class="teacher-page">
@@ -22,7 +23,9 @@
             <h1>Teacher Management</h1>
             <p>Manage your school's teaching staff</p>
         </div>
-
+        <a href="{% url 'dashboard' %}" class="dashboard-back-link">
+            &#8592; Back to Dashboard
+        </a>
     </header>
 
     <!-- MAIN CONTENT -->
@@ -87,6 +90,20 @@
                                required>
                     </div>
 
+                    <div class="form-group">
+                        <label for="class_name">Class Teacher For (Optional)</label>
+                        <input type="text" id="class_name"
+                               name="class_name"
+                               placeholder="Example: Class 1">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="section">Section (Optional)</label>
+                        <input type="text" id="section"
+                               name="section"
+                               placeholder="Example: A">
+                    </div>
+
                 </div>
 
                 <button type="submit" class="add-teacher-btn">
@@ -118,6 +135,7 @@
                             <th>Email</th>
                             <th>Phone</th>
                             <th>Subjects</th>
+                            <th>Class Teacher For</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -130,6 +148,13 @@
                             <td>{{ teacher.email }}</td>
                             <td>{{ teacher.phone }}</td>
                             <td>{{ teacher.subjects }}</td>
+                            <td>
+                                {% if teacher.class_name and teacher.section %}
+                                    {{ teacher.class_name }} - {{ teacher.section }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
 
                             <td class="teacher-actions">
                                 <a href="{% url 'edit_teacher' teacher.pk %}"
@@ -148,7 +173,7 @@
 
                         {% empty %}
                         <tr>
-                            <td colspan="6" class="empty-state">
+                            <td colspan="7" class="empty-state">
                                 No teachers registered yet.
                             </td>
                         </tr>

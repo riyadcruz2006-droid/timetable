@@ -118,6 +118,7 @@ def make_candidate_assignments(
     required_room_type: str = "regular",
     class_size: int = 0,
     excluded_teacher_ids: Sequence[str] = (),
+    allowed_teacher_ids: Optional[Sequence[str]] = None,
     allowed_slot_ids: Optional[Sequence[str]] = None,
 ) -> Gene:
     """
@@ -125,6 +126,7 @@ def make_candidate_assignments(
     Teacher must know the subject and be available; room must meet type/capacity.
     """
     excluded = set(excluded_teacher_ids)
+    allowed_teachers = set(allowed_teacher_ids) if allowed_teacher_ids is not None else None
     allowed_slots = set(allowed_slot_ids) if allowed_slot_ids is not None else None
     candidates: List[Candidate] = []
     for slot in slots:
@@ -134,6 +136,8 @@ def make_candidate_assignments(
             if subject_id not in teacher.subjects:
                 continue
             if teacher.teacher_id in excluded:
+                continue
+            if allowed_teachers is not None and teacher.teacher_id not in allowed_teachers:
                 continue
             if slot.slot_id in teacher.unavailable_slots:
                 continue

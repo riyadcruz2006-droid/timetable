@@ -94,15 +94,6 @@
     color: white;
 }
 
-.sidebar-bottom {
-    margin-top: auto;
-    padding-top: 30px;
-}
-
-.logout-link:hover {
-    background: #991b1b;
-}
-
 /* ===== MAIN CONTENT ===== */
 .dashboard-content {
     flex: 1;
@@ -379,10 +370,6 @@
     .sidebar {
         width: 100%;
         min-width: 0;
-    }
-
-    .sidebar-bottom {
-        margin-top: 20px;
     }
 
     .dashboard-content {
