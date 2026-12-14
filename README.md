@@ -4,23 +4,25 @@ A web-based timetable generation and monitoring system using Genetic Algorithm, 
 ## Substitution email setup
 
 When an administrator assigns a substitute from **Update Timetable**, the system
-records the assignment and emails the substitute teacher. Configure an SMTP
-account in the environment before starting Django:
+records the assignment and can email both the absent teacher and substitute.
+Gmail requires 2-Step Verification and an App Password; use the App Password,
+not the account password.
 
 ```powershell
-$env:EMAIL_HOST = "smtp.gmail.com"
-$env:EMAIL_PORT = "587"
-$env:EMAIL_USE_TLS = "true"
-$env:EMAIL_USE_SSL = "false"
-$env:EMAIL_HOST_USER = "school@example.com"
-$env:EMAIL_HOST_PASSWORD = "your-smtp-app-password"
-$env:DEFAULT_FROM_EMAIL = "school@example.com"
+Copy-Item .env.example .env
+# Edit .env and set SMTP_EMAIL and SMTP_APP_PASSWORD
+pip install -r requirements.txt
 python manage.py runserver
 ```
 
-Use the SMTP credentials or app password supplied by your email provider; do
-not commit credentials to the repository. If SMTP delivery fails, the
-substitution remains recorded and the administrator is shown a delivery error.
+Place `.env` in the repository root, next to `manage.py`; settings resolve this
+absolute path from `config/settings.py`, independent of the server's working
+directory. The file is ignored by Git; never commit your app password. Both
+recipient checkboxes are enabled by default and can be selected independently.
+The substitution is saved even if an email address is missing or Gmail delivery
+fails. The page shows the exact SMTP exception, and server logs include whether
+the sender is configured and whether the app-password length is 16, never the
+password itself.
 
 ## Saturday schedules
 

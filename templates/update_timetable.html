@@ -275,8 +275,8 @@
                             <h3>Teacher Substitution</h3>
                             <p>
                                 Assign an available substitute teacher
-                                when a teacher is absent. Choose whether to email
-                                the substitute about the assignment.
+                                when a teacher is absent. Choose which teachers
+                                should receive an email notification.
                             </p>
                             <form method="post" class="modification-form">
                                 {% csrf_token %}
@@ -299,6 +299,18 @@
                                         <option value="{{ teacher.pk }}">{{ teacher.full_name }}</option>
                                     {% endfor %}
                                 </select>
+                                <div class="substitution-email-options">
+                                    <label>
+                                        <input type="hidden" name="email_absent_teacher" value="0">
+                                        <input type="checkbox" name="email_absent_teacher" value="1" checked>
+                                        Send email to Absentee Teacher
+                                    </label>
+                                    <label>
+                                        <input type="hidden" name="email_substitute_teacher" value="0">
+                                        <input type="checkbox" name="email_substitute_teacher" value="1" checked>
+                                        Send email to Substitute Teacher
+                                    </label>
+                                </div>
                                 <button type="submit">
                                     Assign and Send Email
                                 </button>

@@ -1,9 +1,10 @@
+from datetime import date, time
 from unittest.mock import patch
-from datetime import date
 
 from django.core import mail
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils.crypto import get_random_string
 
 from .models import (
     CustomUser,
@@ -149,11 +150,102 @@ class TeacherAssignmentSeedTests(SimpleTestCase):
         self.assertEqual(blocked_slot, 'Monday-1')
 
 
+class LoginFlowTests(TestCase):
+    def setUp(self):
+        self.user_password = get_random_string(32)
+        self.user = CustomUser.objects.create_user(
+            username='principal-login',
+            email='principal@example.com',
+            password=self.user_password,
+            role='PRINCIPAL',
+        )
+
+    def test_login_fields_are_rendered_in_the_requested_order(self):
+        response = self.client.get(reverse('login'))
+        content = response.content.decode()
+
+        positions = [
+            content.index('name="email"'),
+            content.index('name="username"'),
+            content.index('name="password"'),
+            content.index('name="role"'),
+        ]
+        self.assertEqual(positions, sorted(positions))
+        self.assertContains(response, 'Principal')
+        self.assertContains(response, 'Vice Principal')
+
+    def test_principal_can_login_and_session_stores_the_email_id(self):
+        response = self.client.post(reverse('login'), {
+            'email': self.user.email,
+            'username': self.user.username,
+            'password': self.user_password,
+            'role': 'PRINCIPAL',
+        })
+
+        self.assertRedirects(response, reverse('dashboard'))
+        self.assertEqual(
+            self.client.session['principal_email'],
+            self.user.email,
+        )
+        self.assertNotIn('password', self.client.session)
+
+    def test_blank_email_uses_the_authenticated_users_registered_email(self):
+        response = self.client.post(reverse('login'), {
+            'email': '',
+            'username': self.user.username,
+            'password': self.user_password,
+            'role': 'PRINCIPAL',
+        })
+
+        self.assertRedirects(response, reverse('dashboard'))
+        self.assertEqual(
+            self.client.session['principal_email'],
+            self.user.email,
+        )
+
+    @override_settings(
+        EMAIL_HOST_USER='mailbox@example.com',
+        DEFAULT_FROM_EMAIL='fallback@example.com',
+    )
+    def test_blank_email_falls_back_to_configured_sender_when_account_has_no_email(self):
+        user_password = get_random_string(32)
+        user = CustomUser.objects.create_user(
+            username='principal-without-email',
+            password=user_password,
+            role='PRINCIPAL',
+        )
+
+        response = self.client.post(reverse('login'), {
+            'email': '',
+            'username': user.username,
+            'password': user_password,
+            'role': 'PRINCIPAL',
+        })
+
+        self.assertRedirects(response, reverse('dashboard'))
+        self.assertEqual(
+            self.client.session['principal_email'],
+            'mailbox@example.com',
+        )
+
+    def test_login_rejects_an_email_that_does_not_match_the_user(self):
+        response = self.client.post(reverse('login'), {
+            'email': 'different@example.com',
+            'username': self.user.username,
+            'password': self.user_password,
+            'role': 'PRINCIPAL',
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'registered to this account')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+
 class TimetableGenerationTests(TestCase):
     def setUp(self):
         user = CustomUser.objects.create_user(
             username='principal',
-            password='test-password',
+            password=get_random_string(32),
             role='PRINCIPAL',
         )
         self.client.force_login(user)
@@ -633,6 +725,9 @@ class TimetableGenerationTests(TestCase):
     def test_substitute_is_assigned_and_emailed(self):
         absent_teacher = Teacher.objects.get(email='math@example.com')
         substitute_teacher = Teacher.objects.get(email='math2@example.com')
+        session = self.client.session
+        session['principal_email'] = 'principal@example.com'
+        session.save()
         TimetablePeriod.objects.create(
             class_name='Class 1',
             section='A',
@@ -640,6 +735,8 @@ class TimetableGenerationTests(TestCase):
             period=1,
             subject='Mathematics',
             teacher=absent_teacher,
+            start_time=time(10, 10),
+            end_time=time(10, 50),
         )
 
         response = self.client.post(reverse('update_timetable'), {
@@ -652,14 +749,60 @@ class TimetableGenerationTests(TestCase):
             'substitute_teacher': str(substitute_teacher.pk),
         })
 
-        self.assertContains(response, 'notification sent')
+        self.assertContains(response, 'Substitution saved.')
+        self.assertContains(
+            response,
+            'Emails sent to math@example.com, math2@example.com',
+        )
         substitution = TeacherSubstitution.objects.get()
         self.assertEqual(substitution.substitute_teacher, substitute_teacher)
         self.assertEqual(substitution.subject, 'Mathematics')
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertEqual(mail.outbox[0].from_email, 'principal@example.com')
+        self.assertEqual(mail.outbox[0].to, [absent_teacher.email])
+        self.assertEqual(
+            mail.outbox[0].subject,
+            'Substitution Notice: Class 1-A, Period 1 on 23 November 2026',
+        )
+        self.assertIn('Dear Math Teacher', mail.outbox[0].body)
+        self.assertIn('Class 1 - Section A, Period 1 (10:10 - 10:50)', mail.outbox[0].body)
+        self.assertIn('Mathematics on 23 November 2026 (Monday)', mail.outbox[0].body)
+        self.assertIn('Second Math Teacher as your substitute', mail.outbox[0].body)
+        self.assertEqual(mail.outbox[1].to, [substitute_teacher.email])
+        self.assertEqual(
+            mail.outbox[1].subject,
+            'Substitution Duty Assigned: Class 1-A, Period 1 on 23 November 2026',
+        )
+        self.assertIn('Dear Second Math Teacher', mail.outbox[1].body)
+        self.assertIn('Period 1 (10:10 - 10:50)', mail.outbox[1].body)
+        self.assertIn('Subject: Mathematics', mail.outbox[1].body)
+
+    @override_settings(
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+        DEFAULT_FROM_EMAIL='admin@example.com',
+    )
+    def test_substitution_trims_and_deduplicates_recipient_addresses(self):
+        absent_teacher = Teacher.objects.get(email='math@example.com')
+        absent_teacher.email = '  math2@example.com  '
+        absent_teacher.save(update_fields=['email'])
+        substitute_teacher = Teacher.objects.get(email='math2@example.com')
+
+        response = self.client.post(reverse('update_timetable'), {
+            'action': 'substitute',
+            'class_name': 'Class 1',
+            'section': 'A',
+            'period': '1',
+            'date': '2026-11-23',
+            'absent_teacher': str(absent_teacher.pk),
+            'substitute_teacher': str(substitute_teacher.pk),
+        })
+
+        self.assertContains(response, 'Emails sent to math2@example.com')
+        self.assertEqual(TeacherSubstitution.objects.count(), 1)
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, [substitute_teacher.email])
-        self.assertIn('Class: Class 1', mail.outbox[0].body)
-        self.assertIn('Period: 1', mail.outbox[0].body)
+        self.assertEqual(mail.outbox[0].to, ['math2@example.com'])
+        self.assertIn('Dear Math Teacher', mail.outbox[0].body)
+        self.assertIn('Dear Second Math Teacher', mail.outbox[0].body)
 
     def test_update_timetable_shows_assign_and_email_button_only(self):
         response = self.client.get(
@@ -668,7 +811,97 @@ class TimetableGenerationTests(TestCase):
         )
 
         self.assertContains(response, 'Assign and Send Email')
+        self.assertContains(response, 'Send email to Absentee Teacher')
+        self.assertContains(response, 'Send email to Substitute Teacher')
+        self.assertContains(
+            response,
+            'name="email_absent_teacher" value="1" checked',
+        )
+        self.assertContains(
+            response,
+            'name="email_substitute_teacher" value="1" checked',
+        )
         self.assertNotContains(response, 'Assign Without Email')
+
+    @override_settings(
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+        EMAIL_HOST_USER='',
+        DEFAULT_FROM_EMAIL='admin@example.com',
+    )
+    def test_substitution_can_email_only_the_selected_teacher(self):
+        absent_teacher = Teacher.objects.get(email='math@example.com')
+        substitute_teacher = Teacher.objects.get(email='math2@example.com')
+
+        response = self.client.post(reverse('update_timetable'), {
+            'action': 'substitute',
+            'class_name': 'Class 1',
+            'section': 'A',
+            'period': '1',
+            'date': '2026-11-23',
+            'absent_teacher': str(absent_teacher.pk),
+            'substitute_teacher': str(substitute_teacher.pk),
+            'email_absent_teacher': '0',
+            'email_substitute_teacher': ['0', '1'],
+        })
+
+        self.assertContains(response, 'Substitution saved.')
+        self.assertContains(response, f'Emails sent to {substitute_teacher.email}')
+        self.assertEqual(TeacherSubstitution.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [substitute_teacher.email])
+        self.assertEqual(mail.outbox[0].from_email, 'admin@example.com')
+
+    @override_settings(
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+        DEFAULT_FROM_EMAIL='admin@example.com',
+    )
+    def test_substitution_is_saved_when_both_email_options_are_disabled(self):
+        absent_teacher = Teacher.objects.get(email='math@example.com')
+        substitute_teacher = Teacher.objects.get(email='math2@example.com')
+
+        response = self.client.post(reverse('update_timetable'), {
+            'action': 'substitute',
+            'class_name': 'Class 1',
+            'section': 'A',
+            'period': '1',
+            'date': '2026-11-23',
+            'absent_teacher': str(absent_teacher.pk),
+            'substitute_teacher': str(substitute_teacher.pk),
+            'email_absent_teacher': '0',
+            'email_substitute_teacher': '0',
+        })
+
+        self.assertContains(response, 'Substitution saved.')
+        self.assertContains(response, 'No email notifications were selected')
+        self.assertEqual(TeacherSubstitution.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_substitution_is_saved_when_recipient_email_is_missing(self):
+        absent_teacher = Teacher.objects.get(email='math@example.com')
+        absent_teacher.email = ''
+        absent_teacher.save(update_fields=['email'])
+        substitute_teacher = Teacher.objects.get(email='math2@example.com')
+
+        with self.settings(
+            EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+            EMAIL_HOST_USER='',
+            DEFAULT_FROM_EMAIL='admin@example.com',
+        ):
+            response = self.client.post(reverse('update_timetable'), {
+                'action': 'substitute',
+                'class_name': 'Class 1',
+                'section': 'A',
+                'period': '1',
+                'date': '2026-11-23',
+                'absent_teacher': str(absent_teacher.pk),
+                'substitute_teacher': str(substitute_teacher.pk),
+            })
+
+        self.assertContains(response, 'Substitution saved.')
+        self.assertContains(response, 'no registered email address')
+        self.assertEqual(TeacherSubstitution.objects.count(), 1)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [substitute_teacher.email])
 
     def test_update_timetable_class_dropdown_has_class_10_not_class_0(self):
         response = self.client.get(reverse('update_timetable'))
@@ -680,25 +913,60 @@ class TimetableGenerationTests(TestCase):
         EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
         DEFAULT_FROM_EMAIL='admin@example.com',
     )
-    @patch('core.views.send_mail', side_effect=OSError('SMTP unavailable'))
+    @patch(
+        'core.views.send_mail',
+        side_effect=[
+            OSError(
+                'SMTP unavailable for smtp-test@example.com using '
+                '1234567890123456'
+            ),
+            1,
+        ],
+    )
     def test_email_failure_is_reported_but_keeps_substitution_assignment(
         self,
         send_mail_mock,
     ):
-        response = self.client.post(reverse('update_timetable'), {
-            'action': 'substitute',
-            'class_name': 'Class 1',
-            'section': 'A',
-            'period': '1',
-            'date': '2026-11-23',
-            'subject': 'Mathematics',
-            'absent_teacher': str(Teacher.objects.get(email='math@example.com').pk),
-            'substitute_teacher': str(Teacher.objects.get(email='math2@example.com').pk),
-        })
+        with self.settings(
+            EMAIL_HOST_USER='smtp-test@example.com',
+            EMAIL_HOST_PASSWORD=' 1234567890123456 ',
+        ):
+            with self.assertLogs('core.views', level='ERROR') as log_output:
+                response = self.client.post(reverse('update_timetable'), {
+                    'action': 'substitute',
+                    'class_name': 'Class 1',
+                    'section': 'A',
+                    'period': '1',
+                    'date': '2026-11-23',
+                    'subject': 'Mathematics',
+                    'absent_teacher': str(
+                        Teacher.objects.get(email='math@example.com').pk
+                    ),
+                    'substitute_teacher': str(
+                        Teacher.objects.get(email='math2@example.com').pk
+                    ),
+                })
 
-        self.assertContains(response, 'email could not be sent')
+        self.assertContains(response, 'Substitution saved.')
+        self.assertContains(
+            response,
+            'OSError: SMTP unavailable for [redacted] using [redacted]',
+        )
+        self.assertContains(response, 'Emails sent to math2@example.com')
+        self.assertNotContains(response, '1234567890123456')
+        self.assertNotContains(response, 'smtp-test@example.com')
         self.assertEqual(TeacherSubstitution.objects.count(), 1)
-        send_mail_mock.assert_called_once()
+        self.assertEqual(send_mail_mock.call_count, 2)
+        diagnostic = '\n'.join(log_output.output)
+        self.assertIn('exception_type=OSError', diagnostic)
+        self.assertIn(
+            'exception_message=SMTP unavailable for [redacted] using [redacted]',
+            diagnostic,
+        )
+        self.assertIn('smtp_email_set=True', diagnostic)
+        self.assertIn('smtp_app_password_length_is_16=True', diagnostic)
+        self.assertNotIn('1234567890123456', diagnostic)
+        self.assertNotIn('smtp-test@example.com', diagnostic)
 
     def test_substitution_rejects_a_teacher_busy_in_that_timetable_slot(self):
         absent_teacher = Teacher.objects.get(email='math@example.com')
