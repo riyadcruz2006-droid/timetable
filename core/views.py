@@ -33,6 +33,7 @@ from .models import (
     TimetablePeriod,
     TimetableSettings,
 )
+from .forms import LoginForm
 
 logger = logging.getLogger(__name__)
 SATURDAY_HALF_DAY_END = time_type(12, 30)
@@ -425,19 +426,38 @@ def _build_teacher_assignment_seed(genes):
 
 
 def login_view(request):
-    error = ""
-    if request.method == "POST":
-        username = request.POST.get("username", "").strip()
-        password = request.POST.get("password", "")
-        role = request.POST.get("role", "").upper()
+    form = LoginForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        email_id = form.cleaned_data['email'].strip()
+        username = form.cleaned_data['username'].strip()
+        password = form.cleaned_data['password']
+        role = form.cleaned_data['role']
         user = authenticate(request, username=username, password=password)
 
-        if user is not None and user.role == role:
-            login(request, user)
-            return redirect('dashboard')
-        error = "Invalid username, password or role."
+        if user is None or user.role != role:
+            form.add_error(None, 'Invalid username, password or role.')
+        else:
+            registered_email = (user.email or '').strip()
+            if (
+                email_id
+                and registered_email
+                and email_id.casefold() != registered_email.casefold()
+            ):
+                form.add_error(
+                    'email',
+                    'Enter the email address registered to this account.',
+                )
+            else:
+                login(request, user)
+                request.session['principal_email'] = (
+                    email_id
+                    or registered_email
+                    or settings.EMAIL_HOST_USER.strip()
+                    or settings.DEFAULT_FROM_EMAIL.strip()
+                )
+                return redirect('dashboard')
 
-    return render(request, 'login.html', {'error': error})
+    return render(request, 'login.html', {'form': form})
 
 
 def _register_user(request, role, template_name):
@@ -1314,11 +1334,6 @@ def update_timetable(request):
                 ).first()
                 if absent_teacher is None or substitute_teacher is None:
                     error = "Select valid absent and substitute teachers."
-                else:
-                    try:
-                        validate_email(substitute_teacher.email)
-                    except ValidationError:
-                        error = "The substitute teacher must have a valid email address."
 
             if not error and absent_teacher is not None and substitute_teacher is not None:
                 weekday = parsed_date.strftime('%A')
@@ -1384,51 +1399,231 @@ def update_timetable(request):
                         substitute_teacher=substitute_teacher,
                         subject=subject,
                     )
-                    email_subject = (
-                        f"Substitute assignment: {class_name}, Section {section}"
+                    absent_teacher.refresh_from_db(fields=['email'])
+                    substitute_teacher.refresh_from_db(fields=['email'])
+
+                    date_label = parsed_date.strftime('%d %B %Y')
+                    day_label = parsed_date.strftime('%A')
+                    period_slot = next(
+                        (
+                            item for item in _daily_period_rows(
+                                class_name,
+                                section,
+                                weekday,
+                                parsed_date,
+                            )
+                            if item['period'] == period_number
+                        ),
+                        None,
                     )
-                    email_message = (
-                        f"Hello {substitute_teacher.full_name},\n\n"
-                        "You have been assigned to cover a class.\n\n"
-                        f"Date: {parsed_date.strftime('%A, %d %B %Y')}\n"
-                        f"Class: {class_name}\n"
-                        f"Section: {section}\n"
-                        f"Subject: {subject or 'Not specified'}\n"
-                        f"Period: {period_number}\n"
-                        f"Absent teacher: {absent_teacher.full_name}\n\n"
-                        "Please contact the school administration if you have "
-                        "any questions."
+                    period_start = (
+                        period_slot['start_time']
+                        if period_slot else scheduled_period.start_time
+                        if scheduled_period else None
                     )
-                    try:
-                        sent_count = send_mail(
-                            email_subject,
-                            email_message,
-                            settings.DEFAULT_FROM_EMAIL,
-                            [substitute_teacher.email],
-                            fail_silently=False,
+                    period_end = (
+                        period_slot['end_time']
+                        if period_slot else scheduled_period.end_time
+                        if scheduled_period else None
+                    )
+                    period_timing = (
+                        f"{period_start.strftime('%H:%M')} - "
+                        f"{period_end.strftime('%H:%M')}"
+                        if period_start and period_end
+                        else "Timing unavailable"
+                    )
+                    subject_label = subject or "Not specified"
+                    class_section = f"{class_name} - Section {section}"
+
+                    email_details = [
+                        (
+                            'email_absent_teacher',
+                            absent_teacher,
+                            (
+                                f"Substitution Notice: {class_name}-{section}, "
+                                f"Period {period_number} on {date_label}"
+                            ),
+                            (
+                                f"Dear {absent_teacher.full_name},\n\n"
+                                f"This is to inform you that you have been marked "
+                                f"absent for {class_section}, Period {period_number} "
+                                f"({period_timing}) for the subject "
+                                f"{subject_label} on {date_label} ({day_label}).\n\n"
+                                f"This class has been assigned to "
+                                f"{substitute_teacher.full_name} as your substitute.\n\n"
+                                "Regards,\nSchool Administration"
+                            ),
+                        ),
+                        (
+                            'email_substitute_teacher',
+                            substitute_teacher,
+                            (
+                                f"Substitution Duty Assigned: {class_name}-{section}, "
+                                f"Period {period_number} on {date_label}"
+                            ),
+                            (
+                                f"Dear {substitute_teacher.full_name},\n\n"
+                                f"{absent_teacher.full_name} is absent on "
+                                f"{date_label} ({day_label}). You have been assigned "
+                                "to take their class as a substitute:\n\n"
+                                f"- Class & Section: {class_section}\n"
+                                f"- Period & Timing: Period {period_number} "
+                                f"({period_timing})\n"
+                                f"- Subject: {subject_label}\n\n"
+                                "Please ensure timely attendance for this period.\n\n"
+                                "Regards,\nSchool Administration"
+                            ),
+                        ),
+                    ]
+                    requested_notifications = []
+                    for notification in email_details:
+                        field_name = notification[0]
+                        selected_values = request.POST.getlist(field_name)
+                        if selected_values and '1' not in selected_values:
+                            continue
+                        requested_notifications.append(notification)
+
+                    sent_recipients = []
+                    failed_recipients = []
+                    recipient_list = []
+                    notifications_by_email = {}
+                    for _, recipient, mail_subject, mail_body in requested_notifications:
+                        recipient_email = (recipient.email or '').strip()
+                        if not recipient_email:
+                            failed_recipients.append(
+                                f"{recipient.full_name}: no registered email address"
+                            )
+                            continue
+                        try:
+                            validate_email(recipient_email)
+                        except ValidationError:
+                            failed_recipients.append(
+                                f"{recipient.full_name}: no valid registered email address"
+                            )
+                            continue
+
+                        email_key = recipient_email.casefold()
+                        if email_key not in notifications_by_email:
+                            recipient_list.append(recipient_email)
+                            notifications_by_email[email_key] = []
+                        notifications_by_email[email_key].append(
+                            (recipient, mail_subject, mail_body)
                         )
-                    except (OSError, smtplib.SMTPException, ValueError):
-                        logger.exception(
-                            "Substitution email failed for record on %s, period %s.",
-                            parsed_date,
-                            period_number,
+
+                    from_email = ''
+                    sender_candidates = (
+                        request.session.get('principal_email', ''),
+                        getattr(request.user, 'email', ''),
+                        settings.EMAIL_HOST_USER,
+                        settings.DEFAULT_FROM_EMAIL,
+                    )
+                    for sender_candidate in sender_candidates:
+                        sender_candidate = (sender_candidate or '').strip()
+                        if not sender_candidate:
+                            continue
+                        try:
+                            validate_email(sender_candidate)
+                        except ValidationError:
+                            continue
+                        from_email = sender_candidate
+                        break
+
+                    if recipient_list and not from_email:
+                        failed_recipients.append(
+                            "No valid sender email is available in the login "
+                            "session or email settings"
                         )
-                        error = (
-                            f"Substitution assigned to {substitute_teacher.full_name}, "
-                            "but the email could not be sent. Check the email server "
-                            "configuration."
+                    elif recipient_list:
+                        for recipient_email in recipient_list:
+                            recipient_notifications = notifications_by_email[
+                                recipient_email.casefold()
+                            ]
+                            notification_recipients = ', '.join(
+                                recipient.full_name
+                                for recipient, _, _ in recipient_notifications
+                            )
+                            if len(recipient_notifications) == 1:
+                                _, mail_subject, mail_body = recipient_notifications[0]
+                            else:
+                                mail_subject = (
+                                    f"Substitution Assignment: {class_name}-{section}, "
+                                    f"Period {period_number} on {date_label}"
+                                )
+                                mail_body = '\n\n'.join(
+                                    f"{notification_subject}\n\n{notification_body}"
+                                    for _, notification_subject, notification_body
+                                    in recipient_notifications
+                                )
+
+                            try:
+                                sent_count = send_mail(
+                                    mail_subject,
+                                    mail_body,
+                                    from_email,
+                                    [recipient_email],
+                                    fail_silently=False,
+                                )
+                            except (
+                                OSError,
+                                smtplib.SMTPException,
+                                ValueError,
+                            ) as email_error:
+                                exception_message = str(email_error)
+                                for secret in (
+                                    settings.EMAIL_HOST_USER.strip(),
+                                    settings.EMAIL_HOST_PASSWORD.strip(),
+                                ):
+                                    if secret:
+                                        exception_message = exception_message.replace(
+                                            secret,
+                                            '[redacted]',
+                                        )
+                                logger.error(
+                                    (
+                                        "Substitution email failed for %s on "
+                                        "%s, period %s: exception_type=%s "
+                                        "exception_message=%s smtp_email_set=%s "
+                                        "smtp_app_password_length_is_16=%s"
+                                    ),
+                                    recipient_email,
+                                    parsed_date,
+                                    period_number,
+                                    type(email_error).__name__,
+                                    exception_message,
+                                    bool(settings.EMAIL_HOST_USER.strip()),
+                                    len(settings.EMAIL_HOST_PASSWORD.strip()) == 16,
+                                )
+                                failed_recipients.append(
+                                    f"{notification_recipients}: "
+                                    f"{type(email_error).__name__}: "
+                                    f"{exception_message or 'no additional error details'}"
+                                )
+                            else:
+                                if sent_count:
+                                    sent_recipients.append(recipient_email)
+                                else:
+                                    failed_recipients.append(
+                                        f"{notification_recipients}: email was not sent"
+                                    )
+
+                    if sent_recipients:
+                        success = (
+                            "Substitution saved. Emails sent to "
+                            + ", ".join(sent_recipients)
+                            + "."
+                        )
+                    elif not requested_notifications:
+                        success = (
+                            "Substitution saved. No email notifications were selected."
                         )
                     else:
-                        if sent_count:
-                            success = (
-                                f"Substitute assigned to {substitute_teacher.full_name}; "
-                                f"notification sent to {substitute_teacher.email}."
-                            )
-                        else:
-                            error = (
-                                f"Substitution assigned to {substitute_teacher.full_name}, "
-                                "but the email was not sent."
-                            )
+                        success = "Substitution saved."
+                    if failed_recipients:
+                        error = (
+                            "Email notification issue(s): "
+                            + "; ".join(failed_recipients)
+                            + "."
+                        )
 
         elif action == 'adjust_schedule':
             start_time = request.POST.get('start_time') or None
